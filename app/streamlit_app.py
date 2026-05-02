@@ -22,7 +22,7 @@ from src.features.build_features import (
 )
 
 
-st.set_page_config(page_title="IPL Predictor", page_icon=":cricket_bat_and_ball:", layout="centered")
+st.set_page_config(page_title="IPL Predictor", page_icon="🏏", layout="centered")
 
 
 @st.cache_resource
