@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+.env
+*.pkl
+!models/model.pkl
+mlruns/
+.DS_Store
+*.log
+data/processed/
+.vscode/
+.idea/
