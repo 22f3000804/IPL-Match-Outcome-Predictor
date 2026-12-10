@@ -1,0 +1,87 @@
+{
+  "model": "logistic_regression",
+  "features": [
+    "overall_diff"
+  ],
+  "trained_through_season": 2024,
+  "calibration_scale": 1.1641379050937763,
+  "cv_seasons": [
+    2013,
+    2022
+  ],
+  "test_seasons": [
+    2023,
+    2024
+  ],
+  "cv": {
+    "logistic_regression": {
+      "accuracy": 0.536,
+      "f1_macro": 0.5359417885379543,
+      "roc_auc": 0.5446986298564318,
+      "brier": 0.24881654010298593,
+      "log_loss": 0.6907823188551332
+    },
+    "random_forest": {
+      "accuracy": 0.5408,
+      "f1_macro": 0.540724752343424,
+      "roc_auc": 0.5431728347021115,
+      "brier": 0.25156374076593896,
+      "log_loss": 0.6966524421796129
+    },
+    "xgboost": {
+      "accuracy": 0.536,
+      "f1_macro": 0.5359703020993343,
+      "roc_auc": 0.5372488582136932,
+      "brier": 0.25020235776901245,
+      "log_loss": 0.6936665773391724
+    }
+  },
+  "holdout": {
+    "baseline_majority_class": {
+      "accuracy": 0.5208333333333334,
+      "f1_macro": 0.3424657534246575,
+      "roc_auc": 0.5,
+      "brier": 0.24974643802695823,
+      "log_loss": 0.6926400235844142
+    },
+    "baseline_better_win_rate": {
+      "accuracy": 0.5694444444444444,
+      "f1_macro": 0.5693613737217827,
+      "roc_auc": 0.5518840579710145,
+      "brier": 0.25204863879859696,
+      "log_loss": 0.6981828907863701
+    },
+    "model": {
+      "accuracy": 0.5694444444444444,
+      "f1_macro": 0.5693613737217827,
+      "roc_auc": 0.5518840579710145,
+      "brier": 0.24860429459286282,
+      "log_loss": 0.6903645305784456
+    }
+  },
+  "feature_importance": {
+    "overall_diff": 0.003817497925061253
+  },
+  "calibration_curve": [
+    {
+      "predicted": 0.45,
+      "actual": 0.414
+    },
+    {
+      "predicted": 0.481,
+      "actual": 0.483
+    },
+    {
+      "predicted": 0.498,
+      "actual": 0.536
+    },
+    {
+      "predicted": 0.518,
+      "actual": 0.621
+    },
+    {
+      "predicted": 0.548,
+      "actual": 0.552
+    }
+  ]
+}
