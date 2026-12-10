@@ -1,4 +1,3 @@
-streamlitVersion: 1.30.0
-pythonVersion: "3.11"
+pythonVersion: "3.12"
 dependencies:
   - requirements.txt

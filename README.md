@@ -1,159 +1,142 @@
 # IPL Match Outcome Predictor
 
-A machine learning system that predicts the winner of an Indian Premier League (IPL) match before it begins, using historical match data from 2008 to 2024.
+Pre-match win probability for Indian Premier League matches, made at the toss, with
+a plain-language explanation of what drives it. Served as a REST API (~10 ms per
+request) and a Streamlit dashboard.
 
----
-
-## What it does
-
-Given pre-match information — two teams, venue, city, toss winner, and toss decision — the system:
-
-- Computes team form, head-to-head records, and venue statistics from 17 seasons of historical data
-- Predicts which team will win and returns a calibrated win probability
-- Serves predictions through a REST API and an interactive web dashboard
-
----
-
-## Dataset
-
-**Source:** Kaggle IPL Dataset (2008–2024)
-
-| File             | Description                                          | Size           |
-| ---------------- | ---------------------------------------------------- | -------------- |
-| `matches.csv`    | One row per match — teams, venue, toss, result       | 1,090 matches  |
-| `deliveries.csv` | One row per ball — batsman, bowler, runs, dismissals | ~260,000 balls |
-
----
-
-## How predictions are made
-
-Every feature is computed using only historical matches played **before** the target match — no data leakage.
-
-| Feature             | Description                                             |
-| ------------------- | ------------------------------------------------------- |
-| Rolling form        | Each team's win rate over their last 5 matches          |
-| Cumulative win rate | Career win percentage up to that point                  |
-| Venue win rate      | Each team's prior record at the specific ground         |
-| Head-to-head rate   | Team 1's historical win rate against Team 2             |
-| Toss features       | Who won the toss and whether they chose to bat or field |
-| Difference features | Form diff, win rate diff, venue diff between both teams |
-
-Three models are trained and compared — Logistic Regression, Random Forest, and XGBoost — using time-series cross-validation. The best model is saved and used for all predictions.
-
----
-
-## Project structure
-
-```
-IPL Match Outcome Predictor/
-├── matches.csv
-├── deliveries.csv
-├── src/
-│   ├── config.py                   # constants, team name map, paths
-│   ├── data/
-│   │   └── load.py                 # load and clean raw CSVs
-│   ├── features/
-│   │   └── build_features.py       # leakage-safe feature engineering
-│   └── models/
-│       └── train.py                # train LR / RF / XGBoost, save best model
-├── api/
-│   └── main.py                     # FastAPI prediction endpoint
-├── app/
-│   └── streamlit_app.py            # interactive web dashboard
-├── notebooks/
-│   └── 01_eda.ipynb                # exploratory data analysis
-├── models/                         # saved model.pkl, leaderboard.csv
-├── requirements.txt
-└── README.md
-```
+> For fan engagement and content only — **not for betting or wagering.**
+> Cricket is close to a coin flip before a ball is bowled; treat every number as an estimate.
 
 ---
 
 ## Quickstart
 
-### Install dependencies
-
 ```bash
-pip install -r requirements.txt
+python -m venv .venv && .venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+
+python -m src.train                    # retrain (≈15 s) -> models/
+streamlit run app/streamlit_app.py     # dashboard  -> http://localhost:8501
+uvicorn api.main:app --port 8000       # API        -> http://localhost:8000/docs
+pytest                                 # tests
 ```
 
-### Train the model
-
-```bash
-python -m src.models.train
-```
-
-### Run the web dashboard
-
-```bash
-streamlit run app/streamlit_app.py
-```
-
-### Run the API
-
-```bash
-uvicorn api.main:app --reload --port 8000
-```
-
-Interactive API docs available at `http://localhost:8000/docs`
+Or with Docker: `docker compose up` (dashboard on 8501, API on 8000).
 
 ---
 
-## Example API call
+## API
 
-```bash
-curl -X POST http://localhost:8000/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "team1": "Mumbai Indians",
-    "team2": "Chennai Super Kings",
-    "venue": "Wankhede Stadium",
-    "city": "Mumbai",
-    "toss_winner": "Mumbai Indians",
-    "toss_decision": "field"
-  }'
-```
-
-**Response:**
+`POST /predict`
 
 ```json
 {
-  "predicted_winner": "Chennai Super Kings",
-  "win_probability": 0.513,
-  "team1_win_probability": 0.487,
-  "team2_win_probability": 0.513,
-  "features": { "..." : "..." }
+  "team1": "Mumbai Indians",
+  "team2": "Chennai Super Kings",
+  "venue": "Wankhede Stadium",
+  "toss_winner": "Mumbai Indians",
+  "toss_decision": "field",
+  "is_playoff": false
 }
 ```
 
+Response (shortened):
+
+```json
+{
+  "team1_win_probability": 0.489,
+  "team2_win_probability": 0.511,
+  "favourite": null,
+  "factors": [
+    {"name": "All-time record",
+     "detail": "Mumbai Indians 144-117 (55%), Chennai Super Kings 138-99 (58%)",
+     "favours": "Chennai Super Kings", "used_by_model": true, "impact_points": 1.1},
+    {"name": "Head-to-head",
+     "detail": "Mumbai Indians 20-17 against Chennai Super Kings",
+     "favours": "Mumbai Indians", "used_by_model": false, "impact_points": null}
+  ],
+  "disclaimer": "..."
+}
+```
+
+- `favourite` is `null` when the match is within 2 points of 50/50.
+- `factors` lists what the model used (with its effect in percentage points) and
+  other match facts shown as context only.
+- Swapping `team1` and `team2` always gives the complementary probability.
+- `GET /options` lists valid teams and known venues. Old names ("Kings XI Punjab",
+  "Wankhede Stadium, Mumbai") are accepted and cleaned automatically.
+
 ---
 
-## Tech stack
+## How it works
 
-| Layer               | Tools                                              |
-| ------------------- | -------------------------------------------------- |
-| Data & EDA          | Pandas, NumPy, Matplotlib, Seaborn, Jupyter        |
-| Feature engineering | Pandas (rolling / groupby), Scikit-learn Pipelines |
-| Modelling           | Scikit-learn, XGBoost, MLflow                      |
-| API                 | FastAPI, Pydantic, Uvicorn                         |
-| Frontend            | Streamlit, Plotly                                  |
+| Step | Where | What |
+|---|---|---|
+| Clean | [src/data.py](src/data.py) | Drops no-result matches, merges renamed franchises and the ~60 venue spellings into one name per ground, derives who batted first |
+| Features | [src/features.py](src/features.py) | Replays matches in date order; each match's features are read **before** its result is added, so nothing leaks from the future. The same code serves live requests |
+| Model | [src/model.py](src/model.py) | Trained on every match from both teams' sides and averaged at prediction time, so P(A beats B) = 1 − P(B beats A). Platt-scaled for calibrated probabilities |
+| Train | [src/train.py](src/train.py) | Rolling season cross-validation (2013–2022), greedy feature selection, model selection, calibration, one final holdout check on 2023–2024 |
+| Serve | [src/predictor.py](src/predictor.py) | Shared by [api/main.py](api/main.py) and [app/streamlit_app.py](app/streamlit_app.py) |
+
+**Candidate features** (all from team1's point of view): recent form (last 5), win rate
+this season, all-time win rate, win rate at the venue, head-to-head record, toss,
+how often the chasing side wins at the ground combined with who is chasing, IPL experience,
+and a playoff flag. Small samples (new teams, new grounds) are pulled toward 50%,
+which keeps Gujarat Titans and Lucknow Super Giants from getting extreme values.
+
+**Feature selection.** A feature is kept only if it lowers cross-validated log-loss. On
+2008–2022 data only the **all-time win-rate difference** passes. Form, venue,
+head-to-head, toss and chasing records add noise, not signal, at this sample size
+(~1,000 matches), so they are shown to users as context but do not move the probability.
+Selection re-runs at every retrain, so if one of them becomes predictive it is picked up.
+
+**Models compared:** logistic regression, random forest, XGBoost. Logistic regression
+wins on cross-validated log-loss.
 
 ---
 
-## Model performance
+## Results (holdout: 2023–2024, 144 matches, never seen during development)
 
-Holdout: seasons 2023 and 2024 (144 matches). Training uses all prior seasons with `TimeSeriesSplit` cross-validation.
+| | Accuracy | Macro F1 | ROC-AUC | Brier ↓ | Log-loss ↓ |
+|---|---|---|---|---|---|
+| Majority class baseline | 0.521 | 0.342 | 0.500 | 0.250 | 0.693 |
+| "Better win rate wins" baseline | 0.569 | 0.569 | 0.552 | 0.252 | 0.698 |
+| **Model** | **0.569** | **0.569** | **0.552** | **0.249** | **0.690** |
 
-| Model               | Test Accuracy | F1   | AUC  |
-| ------------------- | ------------- | ---- | ---- |
-| Logistic Regression | 0.57          | 0.54 | 0.59 |
-| Random Forest       | 0.52          | 0.43 | 0.61 |
-| XGBoost             | 0.52          | 0.48 | 0.57 |
+The calibration curve ([models/calibration.png](models/calibration.png)) sits close
+to the diagonal: when the model says 55%, that side wins about 55% of the time.
+Full numbers: [models/metrics.json](models/metrics.json).
 
-Cricket has high inherent randomness — pitch, weather, and individual performances cannot be captured from pre-match data alone. A realistic accuracy ceiling for pre-match prediction is around 68–75%.
+**Against the targets in the problem statement:** calibration and latency are met.
+Accuracy (68–75%), ROC-AUC (0.72) and Brier score (< 0.21) are **not**, and are not
+reachable with team-level match history alone. Since 2018 no feature in this
+dataset (including an Elo rating, which was tested) ranks winners better than chance.
+Reaching those numbers would need new inputs, such as playing XIs and player
+ratings, pitch and weather reports, or auction and squad strength.
 
 ---
 
-## Disclaimer
+## Retraining
 
-Predictions are informed estimates based on historical patterns, not guarantees. This project is for educational and research purposes only.
+Once before each season: append the finished season to `matches.csv`, run
+`python -m src.train`, and commit `models/`. During a season, new results can be
+appended without retraining. The API reads them on restart, which updates form,
+venue and head-to-head context.
+
+## Not covered (this phase)
+
+Live ball-by-ball probability (add it as a separate endpoint such as `/predict/live`),
+player-level predictions, score prediction, team-sheet and injury changes, day/night
+(not in the dataset), and predictions before the toss.
+
+## Project layout
+
+```
+matches.csv               Kaggle IPL dataset, 2008–2024
+src/                      config, data, features, model, train, predictor
+api/main.py               FastAPI service
+app/streamlit_app.py      dashboard
+models/                   model.pkl, metrics.json, calibration.png
+notebooks/01_eda.ipynb    exploratory analysis
+tests/                    leakage, symmetry, API, latency and dashboard tests
+```

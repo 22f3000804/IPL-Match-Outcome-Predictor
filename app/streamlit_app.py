@@ -1,90 +1,79 @@
-"""Streamlit dashboard for IPL match outcome prediction.
+"""Streamlit dashboard for pre-match IPL win probabilities.
 
-Run:
     streamlit run app/streamlit_app.py
 """
 from __future__ import annotations
+
+import json
 import sys
 from pathlib import Path
 
-# allow running from repo root without installing as package
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # run from any folder
 
-import joblib
-import pandas as pd
-import streamlit as st
+import streamlit as st  # noqa: E402
 
-from src.config import MODELS_DIR, KNOWN_TEAMS
-from src.data.load import load_matches
-from src.features.build_features import (
-    build_feature_table, FEATURE_COLUMNS, CATEGORICAL_COLUMNS,
-)
+from src.config import CALIBRATION_PLOT, DISCLAIMER, METRICS_PATH  # noqa: E402
+from src.predictor import Predictor  # noqa: E402
 
-
-st.set_page_config(page_title="IPL Predictor", page_icon="🏏", layout="centered")
+st.set_page_config(page_title="IPL Win Probability", page_icon="🏏", layout="centered")
 
 
 @st.cache_resource
-def load_model():
-    return joblib.load(MODELS_DIR / "model.pkl")
+def get_predictor() -> Predictor:
+    return Predictor()
 
 
-@st.cache_data
-def load_history():
-    return load_matches()
+predictor = get_predictor()
 
+st.title("🏏 IPL Win Probability")
+st.caption("Pre-match estimate, made at the toss, from 17 seasons of IPL results.")
 
-st.title("IPL Match Outcome Predictor")
-st.caption("Pre-match win probability based on form, head-to-head, venue, and toss.")
-
-hist = load_history()
-model = load_model()
-
-teams = sorted(set(hist["team1"]) | set(hist["team2"]) | set(KNOWN_TEAMS))
-venues = sorted(hist["venue"].dropna().unique().tolist())
-cities = sorted(hist["city"].dropna().unique().tolist())
-
+# -- inputs --------------------------------------------------------------------
 col1, col2 = st.columns(2)
-with col1:
-    team1 = st.selectbox("Team 1", teams, index=teams.index("Mumbai Indians") if "Mumbai Indians" in teams else 0)
-with col2:
-    others = [t for t in teams if t != team1]
-    team2 = st.selectbox("Team 2", others, index=0)
+team1 = col1.selectbox("Team 1", predictor.teams, index=predictor.teams.index("Mumbai Indians"))
+team2 = col2.selectbox("Team 2", [t for t in predictor.teams if t != team1])
+venue = st.selectbox("Venue", predictor.venues, index=predictor.venues.index("Wankhede Stadium"))
+col1, col2, col3 = st.columns([2, 1, 1])
+toss_winner = col1.radio("Toss won by", [team1, team2], horizontal=True)
+toss_decision = col2.radio("Chose to", ["bat", "field"], horizontal=True)
+is_playoff = col3.toggle("Playoff")
 
-venue = st.selectbox("Venue", venues)
-city = st.selectbox("City", cities)
-toss_winner = st.radio("Toss winner", [team1, team2], horizontal=True)
-toss_decision = st.radio("Toss decision", ["bat", "field"], horizontal=True)
+# -- prediction ----------------------------------------------------------------
+result = predictor.predict(team1, team2, venue, toss_winner, toss_decision, is_playoff)
+p1, p2 = result["team1_win_probability"], result["team2_win_probability"]
 
-if st.button("Predict", type="primary"):
-    synthetic = pd.DataFrame([{
-        "id": -1,
-        "season": str(pd.Timestamp.today().year),
-        "city": city,
-        "date": hist["date"].max() + pd.Timedelta(days=1),
-        "match_type": "League",
-        "venue": venue,
-        "team1": team1, "team2": team2,
-        "toss_winner": toss_winner,
-        "toss_decision": toss_decision,
-        "winner": team1,
-    }])
-    combined = pd.concat([hist, synthetic], ignore_index=True, sort=False)
-    feats = build_feature_table(combined)
-    row = feats[feats["id"] == -1]
-    X = row[FEATURE_COLUMNS + CATEGORICAL_COLUMNS]
-    proba = float(model.predict_proba(X)[0, 1])
-    winner = team1 if proba >= 0.5 else team2
+st.divider()
+if result["favourite"]:
+    st.subheader(f"{result['favourite']} slightly favoured" if max(p1, p2) < 0.6
+                 else f"{result['favourite']} favoured")
+else:
+    st.subheader("Too close to call")
+col1, col2 = st.columns(2)
+col1.metric(team1, f"{p1:.0%}")
+col2.metric(team2, f"{p2:.0%}")
+st.progress(p1, text=f"{team1} ◀ ▶ {team2}")
 
-    st.subheader(f"Predicted winner: {winner}")
-    c1, c2 = st.columns(2)
-    c1.metric(f"{team1} win prob", f"{proba*100:.1f}%")
-    c2.metric(f"{team2} win prob", f"{(1-proba)*100:.1f}%")
-    st.progress(proba)
+st.markdown("#### Why")
+for f in result["factors"]:
+    if f["used_by_model"]:
+        lean = f" — **+{f['impact_points']:.1f} pts {f['favours']}**" if f["favours"] else ""
+        st.markdown(f"- **{f['name']}:** {f['detail']}{lean}")
 
-    with st.expander("Feature snapshot"):
-        st.dataframe(row[FEATURE_COLUMNS].T.rename(columns={row.index[0]: "value"}))
+with st.expander("Other match facts (shown for context — no proven effect on results)"):
+    for f in result["factors"]:
+        if not f["used_by_model"]:
+            st.markdown(f"- **{f['name']}:** {f['detail']}")
 
-st.caption("Model: see models/leaderboard.csv. Disclaimer: cricket has high inherent randomness; "
-           "treat probabilities as informed estimates, not certainties.")
+st.info(DISCLAIMER, icon="ℹ️")
+
+# -- model card ----------------------------------------------------------------
+if METRICS_PATH.exists():
+    with st.expander("How good is the model?"):
+        m = json.loads(METRICS_PATH.read_text())
+        st.write(f"Tested on the {m['test_seasons'][0]}–{m['test_seasons'][-1]} seasons, "
+                 f"which the model never saw while being built:")
+        st.table({name.replace("_", " "): {k: round(v, 3) for k, v in row.items()}
+                  for name, row in m["holdout"].items()})
+        if CALIBRATION_PLOT.exists():
+            st.image(str(CALIBRATION_PLOT), caption="Do predicted probabilities match reality?",
+                     width=380)
