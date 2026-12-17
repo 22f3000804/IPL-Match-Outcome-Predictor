@@ -5,16 +5,15 @@ each match's features are read *before* its result is added, so a feature can
 never see the match it describes or anything after it. The same object serves
 live predictions: it is built once from all known matches and then queried.
 
-Every feature is written from team1's point of view and is either
-  * antisymmetric -- swapping team1/team2 flips its sign (e.g. form difference), or
-  * symmetric     -- unchanged by the swap (match context such as "is playoff").
-That makes it cheap to enforce P(A beats B) = 1 - P(B beats A) in the model.
+Every feature is written from team1's point of view and is antisymmetric:
+swapping team1/team2 flips its sign (e.g. form difference). That makes it cheap
+to enforce P(A beats B) = 1 - P(B beats A) in the model.
 """
 from __future__ import annotations
 
 import math
 from collections import defaultdict, deque
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import pandas as pd
 
@@ -29,9 +28,7 @@ FEATURES = [
     "toss_edge",        # +1 if team1 won the toss, -1 otherwise
     "chase_edge",       # how much this ground favours the side team1 bats on
     "experience_diff",  # log(matches played), team1 - team2 (cold-start signal)
-    "is_playoff",       # knockout match (symmetric)
 ]
-SYMMETRIC_FEATURES = ["is_playoff"]
 
 
 @dataclass(frozen=True)
@@ -43,16 +40,12 @@ class Fixture:
     toss_winner: str
     toss_decision: str      # "bat" or "field"
     season: int
-    is_playoff: bool = False
 
     @property
     def bat_first(self) -> str:
         if self.toss_decision == "bat":
             return self.toss_winner
         return self.team2 if self.toss_winner == self.team1 else self.team1
-
-    def swapped(self) -> Fixture:
-        return replace(self, team1=self.team2, team2=self.team1)
 
 
 class Record:
@@ -106,7 +99,6 @@ class History:
             "toss_edge": 1.0 if f.toss_winner == t1 else -1.0,
             "chase_edge": (chase_rate - 0.5) * (1 if team1_chases else -1),
             "experience_diff": math.log1p(self.overall[t1].played) - math.log1p(self.overall[t2].played),
-            "is_playoff": float(f.is_playoff),
         }
 
     # -- writing -----------------------------------------------------------
@@ -125,7 +117,7 @@ class History:
 
 def fixture_from_row(row) -> Fixture:
     return Fixture(row.team1, row.team2, row.venue, row.toss_winner,
-                   row.toss_decision, int(row.season), bool(row.is_playoff))
+                   row.toss_decision, int(row.season))
 
 
 def build_feature_table(matches: pd.DataFrame) -> pd.DataFrame:

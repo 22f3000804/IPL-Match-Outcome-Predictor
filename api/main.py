@@ -39,7 +39,6 @@ class MatchRequest(BaseModel):
     venue: str = Field(examples=["Wankhede Stadium"])
     toss_winner: str = Field(examples=["Mumbai Indians"])
     toss_decision: Literal["bat", "field"]
-    is_playoff: bool = False
 
 
 class Factor(BaseModel):

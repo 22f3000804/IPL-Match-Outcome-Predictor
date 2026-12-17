@@ -27,7 +27,7 @@ from sklearn.metrics import accuracy_score, brier_score_loss, f1_score, log_loss
 from src.config import (CALIBRATION_PLOT, CV_SEASONS, METRICS_PATH, MODEL_PATH,
                         MODELS_DIR, RANDOM_STATE, TEST_SEASONS)
 from src.data import load_matches
-from src.features import FEATURES, SYMMETRIC_FEATURES, build_feature_table
+from src.features import FEATURES, build_feature_table
 from src.model import WinProbabilityModel, candidate_models
 
 matplotlib.use("Agg")
@@ -66,7 +66,7 @@ def select_features(data: pd.DataFrame) -> list[str]:
     place only if it measurably improves held-out predictions.
     """
     chosen, best_loss = [], COIN_FLIP_LOG_LOSS
-    candidates = [f for f in FEATURES if f not in SYMMETRIC_FEATURES]
+    candidates = list(FEATURES)
     while candidates:
         losses = {f: log_loss(*rolling_cv("logistic_regression", chosen + [f], data)[::-1])
                   for f in candidates}

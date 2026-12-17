@@ -4,7 +4,7 @@ import pytest
 from xgboost import XGBClassifier
 
 from src.data import clean_team, clean_venue, load_matches
-from src.features import FEATURES, SYMMETRIC_FEATURES, build_feature_table
+from src.features import FEATURES, build_feature_table
 from src.model import WinProbabilityModel
 
 
@@ -47,7 +47,5 @@ def test_model_is_symmetric_even_for_trees(matches):
     table = build_feature_table(matches)
     model = WinProbabilityModel(XGBClassifier(n_estimators=20, max_depth=3), FEATURES)
     model.fit(table, table["y"]).calibrate(np.full(len(table), 0.6), table["y"])
-    swapped = table[FEATURES].copy()
-    antisym = [f for f in FEATURES if f not in SYMMETRIC_FEATURES]
-    swapped[antisym] = -swapped[antisym]
+    swapped = -table[FEATURES]
     np.testing.assert_allclose(model.predict_proba(table) + model.predict_proba(swapped), 1.0, atol=1e-6)

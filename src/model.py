@@ -16,16 +16,16 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from xgboost import XGBClassifier
 
 from src.config import RANDOM_STATE
-from src.features import FEATURES, SYMMETRIC_FEATURES
+from src.features import FEATURES
 
 EPS = 1e-6
 
 
 def candidate_models() -> dict:
     """Fresh, unfitted classifiers to compare. Kept small: ~1,000 matches of data."""
+    from xgboost import XGBClassifier   # training-only dependency; not needed to serve
     return {
         "logistic_regression": make_pipeline(StandardScaler(), LogisticRegression(alpha=10.0)),
         "random_forest": RandomForestClassifier(
@@ -38,11 +38,8 @@ def candidate_models() -> dict:
 
 
 def swap_teams(X: pd.DataFrame) -> pd.DataFrame:
-    """The same matches seen from team2's side: flip every antisymmetric feature."""
-    flipped = X.copy()
-    cols = [c for c in X.columns if c not in SYMMETRIC_FEATURES]
-    flipped[cols] = -flipped[cols]
-    return flipped
+    """The same matches seen from team2's side: every feature flips sign."""
+    return -X
 
 
 def _logit(p):

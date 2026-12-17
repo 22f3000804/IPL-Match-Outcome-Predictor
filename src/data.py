@@ -19,7 +19,7 @@ def clean_venue(name: str) -> str:
 def load_matches(path=MATCHES_CSV) -> pd.DataFrame:
     """One row per decided match, sorted by date.
 
-    Adds: `season` (int year), `bat_first` (team batting first), `is_playoff`.
+    Adds: `season` (int year) and `bat_first` (team batting first).
     Matches with no result are dropped.
     """
     df = pd.read_csv(path, parse_dates=["date"])
@@ -30,10 +30,9 @@ def load_matches(path=MATCHES_CSV) -> pd.DataFrame:
     df["venue"] = df["venue"].map(clean_venue)
 
     df["season"] = df["date"].dt.year        # "2020/21" etc. -> calendar year played
-    df["is_playoff"] = df["match_type"].ne("League")
     toss_loser = df["team1"].where(df["toss_winner"] != df["team1"], df["team2"])
     df["bat_first"] = df["toss_winner"].where(df["toss_decision"] == "bat", toss_loser)
 
     columns = ["id", "date", "season", "venue", "team1", "team2",
-               "toss_winner", "toss_decision", "bat_first", "is_playoff", "winner"]
+               "toss_winner", "toss_decision", "bat_first", "winner"]
     return df[columns].sort_values(["date", "id"]).reset_index(drop=True)

@@ -1,0 +1,4 @@
+# Retraining (python -m src.train): serving deps plus the models/plots compared at training time.
+-r requirements.txt
+xgboost==3.4.1
+matplotlib==3.11.2

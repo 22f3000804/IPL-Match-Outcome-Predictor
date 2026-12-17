@@ -33,13 +33,12 @@ col1, col2 = st.columns(2)
 team1 = col1.selectbox("Team 1", predictor.teams, index=predictor.teams.index("Mumbai Indians"))
 team2 = col2.selectbox("Team 2", [t for t in predictor.teams if t != team1])
 venue = st.selectbox("Venue", predictor.venues, index=predictor.venues.index("Wankhede Stadium"))
-col1, col2, col3 = st.columns([2, 1, 1])
+col1, col2 = st.columns(2)
 toss_winner = col1.radio("Toss won by", [team1, team2], horizontal=True)
 toss_decision = col2.radio("Chose to", ["bat", "field"], horizontal=True)
-is_playoff = col3.toggle("Playoff")
 
 # -- prediction ----------------------------------------------------------------
-result = predictor.predict(team1, team2, venue, toss_winner, toss_decision, is_playoff)
+result = predictor.predict(team1, team2, venue, toss_winner, toss_decision)
 p1, p2 = result["team1_win_probability"], result["team2_win_probability"]
 
 st.divider()

@@ -32,8 +32,8 @@ class Predictor:
         self.venues = sorted(matches["venue"].unique())
 
     def predict(self, team1: str, team2: str, venue: str, toss_winner: str,
-                toss_decision: str, is_playoff: bool = False) -> dict:
-        fixture = self._fixture(team1, team2, venue, toss_winner, toss_decision, is_playoff)
+                toss_decision: str) -> dict:
+        fixture = self._fixture(team1, team2, venue, toss_winner, toss_decision)
         X = pd.DataFrame([self.history.features(fixture)])
         p = float(self.model.predict_proba(X)[0])
         t1, t2 = fixture.team1, fixture.team2
@@ -50,7 +50,7 @@ class Predictor:
         }
 
     # -- helpers -------------------------------------------------------------
-    def _fixture(self, team1, team2, venue, toss_winner, toss_decision, is_playoff) -> Fixture:
+    def _fixture(self, team1, team2, venue, toss_winner, toss_decision) -> Fixture:
         team1, team2, toss_winner = clean_team(team1), clean_team(team2), clean_team(toss_winner)
         for team in (team1, team2):
             if team not in self.teams:
@@ -62,7 +62,7 @@ class Predictor:
         if toss_decision not in ("bat", "field"):
             raise ValueError("toss_decision must be 'bat' or 'field'")
         return Fixture(team1, team2, clean_venue(venue), toss_winner, toss_decision,
-                       self.history.latest_season, is_playoff)
+                       self.history.latest_season)
 
     def _impact(self, X: pd.DataFrame, p: float, feature: str) -> float:
         """Points of team1 win probability this feature adds vs. a neutral value."""
